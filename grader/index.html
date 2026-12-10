@@ -168,7 +168,8 @@ function lockV(){return `<div class="card" style="max-width:420px;margin:24px au
   <div class="bar" style="margin-top:12px"><button class="btn pri big" onclick="unlock()">فتح</button><button class="btn big" onclick="WHO=null;lsSet(LS+'_who',null);view='login';render()">مستخدمة أخرى</button></div></div>`;}
 function homeV(){
   const ex=DB.exams.slice().sort((a,b)=>b.created-a.created);
-  return `<div class="bar"><button class="btn pri big" onclick="go('new')">➕ اختبار جديد</button><button class="btn big" onclick="go('rosters')">👥 الفصول والطلبة</button></div>`+
+  return `<div class="bar"><button class="btn pri big" onclick="go('new')">➕ اختبار جديد</button><button class="btn big" onclick="go('rosters')">👥 الفصول والطلبة</button></div>
+  <div class="bar"><button class="btn pur big" onclick="printGeneric()">🖨️ ورقة تظليل عامة (60 سؤال)</button></div>`+
   (ex.length?ex.map(e=>{const s=stats(e);return `<div class="card exc" onclick="openEx('${e.id}')"><div class="ext">${esc(e.title)}</div><div class="exm">${esc(e.subject)} • ${esc(e.cls)} • ${e.n} سؤال • ${total(e)} درجة</div><div class="exs">📄 ${e.results.length} ورقة مصحّحة${s.n?` • المتوسط ${s.avgP}%`:''}${keyReady(e)?'':' • <span style="color:var(--r)">مفتاح الإجابة ناقص</span>'}</div></div>`}).join(''):
   `<div class="card empty"><div style="font-size:44px">📝</div><b>طريقة العمل</b><br><ol><li>أنشئ اختبار وحدّد مفتاح الإجابة</li><li>اطبع ورقة الإجابة ووزّعها على الطلبة</li><li>بعد الحل: صوّر الأوراق أو امسحها ضوئياً</li><li>الدرجات والتحليل جاهزة فوراً</li></ol></div>`);
 }
@@ -306,8 +307,8 @@ const optX=(i,k)=>qPos(i).xr-80-k*62;
 const NUMX=d=>110+d*54,NUMY=[275,345];
 const BAR=[150,82,290,98]; // شريط الاتجاه
 
-function drawSheet(e){
-  const c=document.createElement('canvas');c.width=SW;c.height=SH;c.dir='rtl';const g=c.getContext('2d');
+function drawSheet(e,sc=1){
+  const c=document.createElement('canvas');c.width=SW*sc;c.height=SH*sc;c.dir='rtl';const g=c.getContext('2d');g.scale(sc,sc);
   const F='Tahoma,"Geeza Pro","Segoe UI",sans-serif';
   g.fillStyle='#fff';g.fillRect(0,0,SW,SH);
   g.fillStyle='#000';MC.forEach(([x,y])=>g.fillRect(x-MK/2,y-MK/2,MK,MK));
@@ -315,15 +316,15 @@ function drawSheet(e){
   g.strokeStyle='#444';g.lineWidth=2;g.beginPath();if(g.roundRect)g.roundRect(70,140,1100,300,18);else g.rect(70,140,1100,300);g.stroke();
   g.fillStyle='#000';g.textAlign='right';g.textBaseline='alphabetic';
   g.font=`bold 38px ${F}`;g.fillText('مدرسة شمس الوطن',1145,197,440);
-  g.font=`bold 29px ${F}`;g.fillText(e.title||'',1145,248,430);
+  g.font=`bold 29px ${F}`;g.fillText(e.generic?'الاختبار: ...............................':e.title||'',1145,248,430);
   g.font=`23px ${F}`;g.fillText(`المادة: ${e.subject||'..........'}   الفصل: \u200E${e.cls||'.......'}`,1145,295,430);
   g.fillText('الاسم: ..........................................',1145,352,430);
-  g.fillText(`الدرجة: .......... من ${fmt(total(e))}`,1145,408,430);
+  g.fillText(`الدرجة: .......... من ${e.generic?'........':fmt(total(e))}`,1145,408,430);
   g.textAlign='center';g.font=`bold 21px ${F}`;g.fillText('رقم الطالب في الكشف',(NUMX(0)+NUMX(9))/2,212);
   g.font=`19px ${F}`;g.textAlign='left';g.fillText('عشرات',632,NUMY[0]+7);g.fillText('آحاد',632,NUMY[1]+7);
   for(let r=0;r<2;r++)for(let d=0;d<10;d++)bub(g,NUMX(d),NUMY[r],String(d),F);
   g.textAlign='center';g.fillStyle='#333';g.font=`18px ${F}`;
-  g.fillText('ظلّل الدائرة بالكامل بقلم غامق • إجابة واحدة لكل سؤال • لا تكتب قرب المربعات السوداء',620,480);
+  g.fillText(e.generic?'ظلّل الدائرة بالكامل • إجابة واحدة لكل سؤال • أسئلة الصح والخطأ: أ = صح ، ب = خطأ':'ظلّل الدائرة بالكامل بقلم غامق • إجابة واحدة لكل سؤال • لا تكتب قرب المربعات السوداء',620,480);
   for(let i=0;i<e.n;i++){const {xr,y}=qPos(i);g.fillStyle='#000';g.textAlign='right';g.textBaseline='middle';g.font=`bold 23px ${F}`;g.fillText(String(i+1),xr,y+1);
     lbl(e.q[i]).forEach((l,k)=>bub(g,optX(i,k),y,l,F));}
   g.strokeStyle='#ccc';g.lineWidth=1;for(let c2=1;c2<3;c2++){const x=1150-c2*355+28;if(e.n>c2*ROWS){g.beginPath();g.moveTo(x,Y0-25);g.lineTo(x,Y0+ROWS*RH-25);g.stroke();}}
@@ -340,7 +341,9 @@ function sheetV(e){
   <div class="note">• اطبعها على A4 بالحجم الفعلي (بدون تكبير أو تصغير)، وصوّر منها نسخ.<br>• المربعات السوداء في الزوايا ضرورية للتصحيح — لا تقصّها.<br>• الطالب يظلّل رقمه في الكشف (مثلاً 07: عشرات 0 و آحاد 7).</div></div>`;
 }
 function mountSheet(){const b=$('#sheetBox');if(b)b.appendChild(drawSheet(cur()));}
-function printSheet(){const u=drawSheet(cur()).toDataURL('image/png');$('#printArea').innerHTML=`<img class="pimg" src="${u}">`;setTimeout(()=>window.print(),250);}
+function printSheet(){const u=drawSheet(cur(),2).toDataURL('image/png');$('#printArea').innerHTML=`<img class="pimg" src="${u}">`;setTimeout(()=>window.print(),250);}
+const GEN={generic:1,title:'',subject:'',cls:'',n:60,q:Array.from({length:60},()=>({t:'m',a:null,mk:1}))};
+function printGeneric(){const u=drawSheet(GEN,2).toDataURL('image/png');$('#printArea').innerHTML=`<img class="pimg" src="${u}">`;setTimeout(()=>window.print(),250);}
 function dlSheet(){const a=document.createElement('a');a.href=drawSheet(cur()).toDataURL('image/png');a.download=`ورقة اجابة - ${cur().title}.png`;document.body.appendChild(a);a.click();a.remove();}
 
 /* ============ قراءة الصورة (OMR) ============ */
