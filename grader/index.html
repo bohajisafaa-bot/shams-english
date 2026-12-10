@@ -301,7 +301,7 @@ function delEx(){if(!confirm('حذف الاختبار وكل نتائجه؟'))re
 /* ============ ورقة الإجابة (هندسة ثابتة) ============ */
 const SW=1240,SH=1754,MK=64;
 const MC=[[90,90],[1150,90],[1150,1664],[90,1664]]; // TL TR BR BL
-const BR=19,ROWS=20,Y0=520,RH=54;
+const BR=19,ROWS=20,Y0=512,RH=50;
 const qPos=i=>({xr:1150-Math.floor(i/ROWS)*355,y:Y0+(i%ROWS)*RH});
 const optX=(i,k)=>qPos(i).xr-80-k*62;
 const NUMX=d=>110+d*54,NUMY=[275,345];
@@ -328,8 +328,24 @@ function drawSheet(e,sc=1){
   for(let i=0;i<e.n;i++){const {xr,y}=qPos(i);g.fillStyle='#000';g.textAlign='right';g.textBaseline='middle';g.font=`bold 23px ${F}`;g.fillText(String(i+1),xr,y+1);
     lbl(e.q[i]).forEach((l,k)=>bub(g,optX(i,k),y,l,F));}
   g.strokeStyle='#ccc';g.lineWidth=1;for(let c2=1;c2<3;c2++){const x=1150-c2*355+28;if(e.n>c2*ROWS){g.beginPath();g.moveTo(x,Y0-25);g.lineTo(x,Y0+ROWS*RH-25);g.stroke();}}
-  g.fillStyle='#888';g.textAlign='center';g.textBaseline='alphabetic';g.font=`15px ${F}`;g.fillText('مصحّح شمس الوطن — Khadija Abdlhadi',620,1610);
+  drawGuide(g,F);
+  g.fillStyle='#888';g.textAlign='center';g.textBaseline='alphabetic';g.font=`13px ${F}`;g.fillText('مصحّح شمس الوطن — Khadija Abdlhadi',620,1630);
   return c;
+}
+function drawGuide(g,F){
+  g.save();g.strokeStyle='#666';g.lineWidth=1.5;g.setLineDash([6,4]);g.beginPath();if(g.roundRect)g.roundRect(70,1494,1100,118,14);else g.rect(70,1494,1100,118);g.stroke();g.setLineDash([]);
+  g.fillStyle='#000';g.textAlign='right';g.textBaseline='middle';g.font=`bold 21px ${F}`;g.fillText('طريقة التظليل',1150,1540);
+  g.font=`15px ${F}`;g.fillStyle='#444';g.fillText('بقلم رصاص أو أزرق/أسود غامق',1150,1572);
+  const Y=1538,ex=[['ok','✔ صحيح'],['tick','✘ علامة صح'],['x','✘ علامة ×'],['half','✘ تظليل ناقص'],['ring','✘ دائرة حولها'],['light','✘ تظليل خفيف']];
+  ex.forEach(([k,t],i)=>{const x=900-i*140;bub(g,x,Y,'أ',F);g.fillStyle='#111';g.strokeStyle='#111';g.lineCap='round';
+    if(k==='ok'){g.beginPath();g.arc(x,Y,15,0,7);g.fill();}
+    if(k==='tick'){g.lineWidth=4;g.beginPath();g.moveTo(x-9,Y);g.lineTo(x-2,Y+8);g.lineTo(x+11,Y-10);g.stroke();}
+    if(k==='x'){g.lineWidth=4;g.beginPath();g.moveTo(x-9,Y-9);g.lineTo(x+9,Y+9);g.moveTo(x+9,Y-9);g.lineTo(x-9,Y+9);g.stroke();}
+    if(k==='half'){g.beginPath();g.moveTo(x,Y);g.arc(x,Y,15,Math.PI*0.5,Math.PI*1.5);g.closePath();g.fill();}
+    if(k==='ring'){g.lineWidth=3;g.beginPath();g.ellipse(x,Y,30,27,0,0,7);g.stroke();}
+    if(k==='light'){g.fillStyle='#d2d2d2';g.beginPath();g.arc(x,Y,15,0,7);g.fill();}
+    g.fillStyle=k==='ok'?'#1a7f45':'#c62828';g.textAlign='center';g.textBaseline='middle';g.font=`bold 16px ${F}`;g.fillText(t,x,Y+46);});
+  g.restore();
 }
 function bub(g,x,y,t,F){g.beginPath();g.arc(x,y,BR,0,Math.PI*2);g.fillStyle='#fff';g.fill();g.lineWidth=2.5;g.strokeStyle='#333';g.stroke();
   g.fillStyle='#a3a7b0';g.font=`bold 17px ${F}`;g.textAlign='center';g.textBaseline='middle';g.fillText(t,x,y+1);}
