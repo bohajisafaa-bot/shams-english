@@ -180,7 +180,7 @@ function newV(){
   <div class="card">
   <label class="f">عنوان الاختبار</label><input id="nT" placeholder="مثال: الاختبار الشهري الأول">
   <div class="row2"><div><label class="f">المادة</label><input id="nS" placeholder="العلوم"></div>
-  <div><label class="f">الفصل</label><input id="nC" list="clsL" placeholder="مثال: 7-2"><datalist id="clsL">${cls.map(c=>`<option value="${esc(c)}">`).join('')}</datalist></div></div>
+  <div><label class="f">الفصل</label><input id="nC" list="clsL" placeholder="اختاري أو اكتبي"><datalist id="clsL">${cls.map(c=>`<option value="${esc(c)}">`).join('')}</datalist></div></div>
   <div class="row2"><div><label class="f">عدد الأسئلة (حتى 60)</label><input id="nN" type="number" inputmode="numeric" value="20" min="1" max="60"></div>
   <div><label class="f">درجة كل سؤال</label><input id="nM" type="number" inputmode="decimal" value="1" min="0" step="0.5"></div></div>
   <label class="f">نوع الأسئلة</label><select id="nY"><option value="m">اختيار من متعدد (أ ب ج د)</option><option value="tf">صح وخطأ</option><option value="mix">مختلط (أحدّده لكل سؤال)</option></select>
@@ -207,8 +207,20 @@ function rostersV(){
   const ks=Object.keys(DB.rosters);
   return `<div class="eh"><button class="back" onclick="go('home')">→</button><h2>الفصول والطلبة</h2></div>
   <div class="note card">يكتب الطالب رقمه في الكشف على ورقة الإجابة (بالتظليل)، والمصحّح يجيب اسمه تلقائياً.</div>
-  <button class="btn pri big" style="width:100%" onclick="rosterEdit='';render()">➕ إضافة فصل</button>
-  ${ks.map(k=>`<div class="card exc" onclick="rosterEdit=decodeURIComponent('${encodeURIComponent(k)}');render()"><div class="ext">${esc(k)}</div><div class="exm">${DB.rosters[k].length} طالب</div></div>`).join('')}`;
+  ${schoolPick?schoolPickV():`<div class="bar"><button class="btn grn big" onclick="loadSchoolList()">🏫 إضافة فصلي من قوائم المدرسة</button><button class="btn pri big" onclick="rosterEdit='';render()">➕ فصل بيدي / Excel</button></div>`}
+  ${ks.map(k=>`<div class="card exc" onclick="rosterEdit=decodeURIComponent('${encodeURIComponent(k)}');render()"><div class="ext">${esc(k)}</div><div class="exm">${DB.rosters[k].length} طالب${(DB.rsrc||{})[k]?' • 🏫 من قوائم المدرسة':''}</div></div>`).join('')}`;
+}
+let schoolPick=null;
+async function rpcAnon(fn,body){const r=await fetch(SB_URL+'/rest/v1/rpc/'+fn,{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+SB_KEY,'Content-Type':'application/json'},body:JSON.stringify(body||{})});if(!r.ok)throw new Error('net');const t=await r.text();return t?JSON.parse(t):null;}
+async function loadSchoolList(){$('#busy').textContent='⏳ جاري جلب القوائم...';$('#busy').classList.add('on');
+  try{schoolPick=await rpcAnon('grd_roster_list')||[];if(!schoolPick.length)toast('الإدارة ما نزّلت قوائم لسه');}catch(e){schoolPick=null;snd.err();toast('تأكدي من الإنترنت وجربي تاني');}
+  finally{$('#busy').classList.remove('on');$('#busy').textContent='⏳ جاري قراءة الأوراق...';}render();}
+function schoolPickV(){return `<div class="card"><div class="eh"><b style="flex:1">🏫 اختاري فصلك</b><button class="back" onclick="schoolPick=null;render()">✕</button></div>
+  ${schoolPick.length?schoolPick.map(c=>`<div class="qr" style="cursor:pointer" onclick="addSchoolCls(decodeURIComponent('${encodeURIComponent(c.cls)}'))"><b style="flex:1">${esc(c.cls)}</b><span class="note">${c.n} طالب</span><span class="btn grn" style="padding:6px 12px">إضافة</span></div>`).join(''):'<div class="note">ما فيش قوائم لسه.</div>'}</div>`;}
+async function addSchoolCls(c){
+  if(DB.rosters[c]&&!confirm(`فصل «${c}» موجود عندك — نحدّثه من قائمة المدرسة؟`))return;
+  try{const n=await rpcAnon('grd_roster_get',{p_cls:c});if(!Array.isArray(n))throw 0;DB.rosters[c]=n;DB.rsrc=DB.rsrc||{};DB.rsrc[c]=1;save();schoolPick=null;snd.save();toast(`تمت إضافة ${c} (${n.length} طالب) ✓`);render();}
+  catch(e){snd.err();toast('تعذّر التحميل — تأكدي من الإنترنت');}
 }
 function saveRoster(){
   const nm=$('#rN').value.trim();if(!nm)return toast('اكتب اسم الفصل');
@@ -547,14 +559,39 @@ function adminV(){
     return `<div class="eh"><button class="back" onclick="admOpen=null;render()">→</button><h2>${esc(it.title)}</h2></div>
     <div class="bar"><button class="btn pri" onclick="admPrint('${it.id}')">🖨️ طباعة</button><button class="btn" onclick="admCsv('${it.id}')">⬇️ Excel</button><button class="btn red" onclick="admDel('${it.id}')">🗑️ حذف</button></div>
     <div class="card" style="overflow-x:auto">${repHTML(p).replace('class="prep"','')}</div>`;}admOpen=null;}
+  if(admTab==='cls')return admTabs()+admClsV();
   const T=[...new Set(admList.map(x=>x.teacher))].sort(),C=[...new Set(admList.map(x=>x.cls||''))].sort();
   const L=admList.filter(x=>(!admF.t||x.teacher===admF.t)&&(!admF.c||x.cls===admF.c));
-  return `<div class="eh"><h2 style="flex:1">🏫 نتائج المعلمات</h2><button class="btn" onclick="admList=null;render()">🔄</button><button class="btn red" onclick="admOut()">خروج</button></div>
+  return admTabs()+`
   <div class="row2"><select onchange="admF.t=this.value;render()"><option value="">كل المعلمات</option>${T.map(t=>`<option ${admF.t===t?'selected':''}>${esc(t)}</option>`).join('')}</select>
   <select onchange="admF.c=this.value;render()"><option value="">كل الفصول</option>${C.map(c=>`<option ${admF.c===c?'selected':''}>${esc(c)}</option>`).join('')}</select></div>
   ${L.length?L.map(x=>{const st=(x.data&&x.data.stats)||{};return `<div class="card exc" onclick="admOpen='${x.id}';render();window.scrollTo(0,0)"><div class="ext">${esc(x.title)}</div>
     <div class="exm">👩‍🏫 ${esc(x.teacher)} • ${esc(x.subject)} • ${esc(x.cls)}</div><div class="exs">${new Date(x.at).toLocaleString('en-GB',{dateStyle:'short',timeStyle:'short'})}${st.n?` • ${st.n} طالب • المتوسط ${st.avg} من ${fmt(x.total)}`:''}</div></div>`}).join(''):'<div class="card empty">ما وصلت نتائج لسه.</div>'}`;
 }
+let admTab='res',admCls=null,admClsEd=null;
+const CERT=[['تاسع/1','بنين'],['تاسع/2','بنات'],['تاسع/3','بنين'],['ثالث ثانوي/1','بنين'],['ثالث ثانوي/2','بنات'],['ثالث ثانوي/3','بنين'],['ثالث ثانوي/4','بنات'],['ثالث ثانوي/5','بنين']];
+function admTabs(){return `<div class="eh"><h2 style="flex:1">🏫 الإدارة</h2><button class="btn" onclick="admList=null;admCls=null;render()">🔄</button><button class="btn red" onclick="admOut()">خروج</button></div>
+  <div class="tabs"><button class="tab ${admTab==='res'?'on':''}" onclick="admTab='res';render()">📊 نتائج المعلمات</button><button class="tab ${admTab==='cls'?'on':''}" onclick="admTab='cls';admClsEd=null;render()">👥 قوائم الفصول</button></div>`;}
+function admClsV(){
+  if(!admCls){rpcAnon('grd_roster_list').then(x=>{admCls=x||[];render();}).catch(()=>toast('تأكدي من الإنترنت'));return '<div class="card empty">⏳ جاري التحميل...</div>';}
+  if(admClsEd!==null)return `<div class="card"><div class="eh"><button class="back" onclick="admClsEd=null;render()">→</button><b style="flex:1">${admClsEd?esc(admClsEd):'قائمة فصل جديدة'}</b></div>
+    <label class="f">الفصل</label><input id="aC" list="certL" value="${esc(admClsEd)}" placeholder="مثال: تاسع/2"><datalist id="certL">${CERT.map(([c,g])=>`<option value="${c}">${g}</option>`).join('')}</datalist>
+    <div class="bar" style="margin-top:10px"><button class="btn pur big" onclick="$('#xlIn').click()">📊 استيراد من Excel</button></div>
+    <label class="f">الأسماء — كل اسم في سطر، بترتيب الكشف</label><textarea id="rL">${esc((admClsEd&&admClsEd._n)||'')}</textarea>
+    <div class="bar"><button class="btn grn big" onclick="admClsSave()">💾 حفظ ونشر للمعلمات</button>${admClsEd?`<button class="btn red" onclick="admClsDel()">حذف</button>`:''}</div></div>`;
+  const have=new Set(admCls.map(c=>c.cls));
+  return `<div class="note card">القوائم هنا تظهر لكل المعلمات، وكل وحدة تختار فصلها وتضيفه لتطبيقها.</div>
+  <button class="btn pri big" style="width:100%" onclick="admClsOpen('')">➕ إضافة قائمة فصل</button>
+  <div class="card"><b>فصول الشهادة</b>${CERT.map(([c,g])=>`<div class="qr" style="cursor:pointer" onclick="admClsOpen(decodeURIComponent('${encodeURIComponent(c)}'))"><b style="flex:1">${c} <span class="note">${g}</span></b><span class="note">${have.has(c)?'✓ '+admCls.find(x=>x.cls===c).n+' طالب':'— لم تُضف بعد'}</span></div>`).join('')}</div>
+  ${admCls.filter(c=>!CERT.some(x=>x[0]===c.cls)).map(c=>`<div class="card exc" onclick="admClsOpen(decodeURIComponent('${encodeURIComponent(c.cls)}'))"><div class="ext">${esc(c.cls)}</div><div class="exm">${c.n} طالب</div></div>`).join('')}`;
+}
+async function admClsOpen(c){let names=[];if(c&&admCls.some(x=>x.cls===c)){try{names=await rpcAnon('grd_roster_get',{p_cls:c})||[];}catch(e){return toast('تأكدي من الإنترنت');}}
+  admClsEd=c;render();$('#rL').value=names.join('\n');}
+async function admClsSave(){const c=$('#aC').value.trim(),names=$('#rL').value.split(/\r?\n/).map(x=>x.replace(/^\s*\d+[\s\-.\t)]*/,'').trim()).filter(Boolean);
+  if(!c)return toast('اكتبي اسم الفصل');if(!names.length)return toast('ما فيش أسماء');if(names.length>99)return toast('الحد الأقصى 99 طالب');
+  try{if(admClsEd&&admClsEd!==c)await admRpc('grd_adm_roster_delete',{p_cls:admClsEd});await admRpc('grd_adm_roster_save',{p_cls:c,p_names:names});admCls=null;admClsEd=null;snd.save();toast(`تم نشر ${c} (${names.length} طالب) ✓`);}
+  catch(e){snd.err();toast(e.message==='bad_admin'?'هذا الحساب مش حساب إدارة':'تعذّر الحفظ');}render();}
+async function admClsDel(){if(!confirm(`حذف قائمة ${admClsEd}؟ (ما تنحذفش من أجهزة المعلمات اللي أضافوها)`))return;try{await admRpc('grd_adm_roster_delete',{p_cls:admClsEd});admCls=null;admClsEd=null;toast('تم الحذف');}catch(e){toast('تعذّر الحذف');}render();}
 function admPrint(id){const it=admList.find(x=>x.id===id);$('#printArea').innerHTML=repHTML({...it.data,teacher:it.teacher});setTimeout(()=>window.print(),250);}
 function admCsv(id){const it=admList.find(x=>x.id===id);dlCsv(csvRows({...it.data,teacher:it.teacher}),`${it.title} - ${it.cls} - ${it.teacher}`);}
 async function admDel(id){if(!confirm('حذف هذا الكشف من الإدارة؟'))return;try{await admRpc('grd_adm_delete',{p_id:id});admList=admList.filter(x=>x.id!==id);admOpen=null;toast('تم الحذف');}catch(e){toast('تعذّر الحذف');}render();}
