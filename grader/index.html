@@ -122,7 +122,9 @@ async function unlock(){const p=$('#lgP').value.trim();if(await hashPin(p)===lsG
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const L_M=['أ','ب','ج','د'],L_T=['ص','خ'];
-const lbl=q=>q.t==='tf'?L_T:L_M;
+const lbl=q=>q.en?(q.t==='tf'?['T','F']:['A','B','C','D']):(q.t==='tf'?L_T:L_M);
+const isEn=e=>e&&e.lang==='en';
+function setLang(e,l){e.lang=l;e.q.forEach(q=>{if(l==='en')q.en=1;else delete q.en;});}
 const cur=()=>DB.exams.find(e=>e.id===curId);
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const total=e=>e.q.reduce((s,q)=>s+(+q.mk||0),0);
@@ -169,7 +171,7 @@ function lockV(){return `<div class="card" style="max-width:420px;margin:24px au
 function homeV(){
   const ex=DB.exams.slice().sort((a,b)=>b.created-a.created);
   return `<div class="bar"><button class="btn pri big" onclick="go('new')">➕ اختبار جديد</button><button class="btn big" onclick="go('rosters')">👥 الفصول والطلبة</button></div>
-  <div class="bar"><button class="btn pur big" onclick="printGeneric()">🖨️ ورقة تظليل عامة (60 سؤال)</button></div>`+
+  <div class="bar"><button class="btn pur big" onclick="printGeneric()">🖨️ ورقة تظليل عامة — عربي</button><button class="btn pur big" onclick="printGeneric(1)">🖨️ Answer sheet — English</button></div>`+
   (ex.length?ex.map(e=>{const s=stats(e);return `<div class="card exc" onclick="openEx('${e.id}')"><div class="ext">${esc(e.title)}</div><div class="exm">${esc(e.subject)} • ${esc(e.cls)} • ${e.n} سؤال • ${total(e)} درجة</div><div class="exs">📄 ${e.results.length} ورقة مصحّحة${s.n?` • المتوسط ${s.avgP}%`:''}${keyReady(e)?'':' • <span style="color:var(--r)">مفتاح الإجابة ناقص</span>'}</div></div>`}).join(''):
   `<div class="card empty"><div style="font-size:44px">📝</div><b>طريقة العمل</b><br><ol><li>أنشئ اختبار وحدّد مفتاح الإجابة</li><li>اطبع ورقة الإجابة ووزّعها على الطلبة</li><li>بعد الحل: صوّر الأوراق أو امسحها ضوئياً</li><li>الدرجات والتحليل جاهزة فوراً</li></ol></div>`);
 }
@@ -184,6 +186,7 @@ function newV(){
   <div><label class="f">الفصل</label><input id="nC" list="clsL" placeholder="اختاري أو اكتبي"><datalist id="clsL">${cls.map(c=>`<option value="${esc(c)}">`).join('')}</datalist></div></div>
   <div class="row2"><div><label class="f">عدد الأسئلة (حتى 60)</label><input id="nN" type="number" inputmode="numeric" value="20" min="1" max="60"></div>
   <div><label class="f">درجة كل سؤال</label><input id="nM" type="number" inputmode="decimal" value="1" min="0" step="0.5"></div></div>
+  <label class="f">لغة ورقة الإجابة</label><select id="nL"><option value="ar">عربي (أ ب ج د)</option><option value="en">English (A B C D)</option></select>
   <label class="f">نوع الأسئلة</label><select id="nY"><option value="m">اختيار من متعدد (أ ب ج د)</option><option value="tf">صح وخطأ</option><option value="mix">مختلط (أحدّده لكل سؤال)</option></select>
   <div class="bar" style="margin-top:14px"><button class="btn pri big" onclick="createEx()">التالي: مفتاح الإجابة ←</button></div></div>`;
 }
@@ -192,7 +195,7 @@ function createEx(){
   const y=$('#nY').value;
   const e={id:uid(),title:t,subject:$('#nS').value.trim(),cls:$('#nC').value.trim(),n,created:Date.now(),results:[],
     q:Array.from({length:n},()=>({t:y==='tf'?'tf':'m',a:null,mk:isNaN(mk)?1:mk}))};
-  DB.exams.push(e);save();curId=e.id;view='exam';tab='key';queue=[];snd.ok();render();window.scrollTo(0,0);
+  setLang(e,$('#nL').value);DB.exams.push(e);save();curId=e.id;view='exam';tab='key';queue=[];snd.ok();render();window.scrollTo(0,0);
 }
 
 /* ============ الفصول ============ */
@@ -280,17 +283,18 @@ function keyV(e){
   return `<div class="card"><div class="row2"><div><label class="f">العنوان</label><input value="${esc(e.title)}" onchange="upd('title',this.value)"></div>
   <div><label class="f">المادة</label><input value="${esc(e.subject)}" onchange="upd('subject',this.value)"></div></div>
   <div class="row2"><div><label class="f">الفصل</label><input value="${esc(e.cls)}" list="clsL2" onchange="upd('cls',this.value)"><datalist id="clsL2">${Object.keys(DB.rosters).map(c=>`<option value="${esc(c)}">`).join('')}</datalist></div>
-  <div><label class="f">عدد الأسئلة</label><input type="number" inputmode="numeric" min="1" max="60" value="${e.n}" onchange="setN(this.value)"></div></div></div>
+  <div><label class="f">عدد الأسئلة</label><input type="number" inputmode="numeric" min="1" max="60" value="${e.n}" onchange="setN(this.value)"></div></div>
+  <label class="f">لغة ورقة الإجابة</label><select onchange="setLang(cur(),this.value);save();render()"><option value="ar">عربي (أ ب ج د)</option><option value="en" ${isEn(e)?'selected':''}>English (A B C D)</option></select></div>
   <div class="card"><div class="eh"><b style="flex:1">مفتاح الإجابة (${done} من ${e.n})</b><span class="note">المجموع: ${fmt(total(e))}</span></div>
   <div class="bar"><button class="btn" onclick="allT('m')">الكل أ ب ج د</button><button class="btn" onclick="allT('tf')">الكل صح وخطأ</button><button class="btn" onclick="allMk()">درجة موحّدة</button></div>
   <div class="qg">${e.q.map((q,i)=>`<div class="qr"><span class="qn">${i+1}</span>${lbl(q).map((l,k)=>`<button class="op ${q.a===k?'on':''}" onclick="setKey(${i},${k})">${l}</button>`).join('')}
-  <button class="tt" onclick="togT(${i})">${q.t==='tf'?'ص/خ':'أبجد'}</button><input class="mk" type="number" inputmode="decimal" step="0.5" min="0" value="${q.mk}" onchange="setMk(${i},this.value)" title="الدرجة"></div>`).join('')}</div>
+  <button class="tt" onclick="togT(${i})">${q.t==='tf'?(q.en?'T/F':'ص/خ'):(q.en?'ABCD':'أبجد')}</button><input class="mk" type="number" inputmode="decimal" step="0.5" min="0" value="${q.mk}" onchange="setMk(${i},this.value)" title="الدرجة"></div>`).join('')}</div>
   ${done===e.n?`<div class="bar" style="margin-top:12px"><button class="btn grn big" onclick="setTab('sheet')">✓ المفتاح كامل — اطبع الورقة ←</button></div>`:''}</div>
   <div class="bar"><button class="btn red" onclick="delEx()">🗑️ حذف الاختبار</button></div>`;
 }
 function upd(f,v){cur()[f]=v.trim();save();}
 function setN(v){const e=cur();const n=Math.max(1,Math.min(60,parseInt(v)||e.n));const base=e.q[e.q.length-1]||{t:'m',mk:1};
-  while(e.q.length<n)e.q.push({t:base.t,a:null,mk:base.mk});e.q.length=n;e.n=n;e.results.forEach(r=>{while(r.ans.length<n)r.ans.push(null);r.ans.length=n;});save();render();}
+  while(e.q.length<n)e.q.push(isEn(e)?{t:base.t,a:null,mk:base.mk,en:1}:{t:base.t,a:null,mk:base.mk});e.q.length=n;e.n=n;e.results.forEach(r=>{while(r.ans.length<n)r.ans.push(null);r.ans.length=n;});save();render();}
 function setKey(i,k){const q=cur().q[i];q.a=q.a===k?null:k;snd.click();save();render();}
 function togT(i){const q=cur().q[i];q.t=q.t==='tf'?'m':'tf';q.a=null;save();render();}
 function allT(t){cur().q.forEach(q=>{if(q.t!==t){q.t=t;q.a=null;}});save();render();}
@@ -303,8 +307,8 @@ const SW=1240,SH=1754,MK=64;
 const MC=[[90,90],[1150,90],[1150,1664],[90,1664]]; // TL TR BR BL
 const BR=19,ROWS=20,Y0=512,RH=50;
 const qPos=i=>({xr:1150-Math.floor(i/ROWS)*355,y:Y0+(i%ROWS)*RH});
-const optX=(i,k)=>qPos(i).xr-80-k*62;
-const NUMX=d=>110+d*54,NUMY=[275,345];
+const optX=(i,k,en)=>{const x=qPos(i).xr-80-k*62;return en?SW-x:x;};
+const NUMX=(d,en)=>en?SW-(110+(9-d)*54):110+d*54,NUMY=[275,345];
 const BAR=[150,82,290,98]; // شريط الاتجاه
 
 function drawSheet(e,sc=1){
@@ -314,30 +318,42 @@ function drawSheet(e,sc=1){
   g.fillStyle='#000';MC.forEach(([x,y])=>g.fillRect(x-MK/2,y-MK/2,MK,MK));
   g.fillRect(BAR[0],BAR[1],BAR[2]-BAR[0],BAR[3]-BAR[1]);
   g.strokeStyle='#444';g.lineWidth=2;g.beginPath();if(g.roundRect)g.roundRect(70,140,1100,300,18);else g.rect(70,140,1100,300);g.stroke();
-  g.fillStyle='#000';g.textAlign='right';g.textBaseline='alphabetic';
+  const en=isEn(e);c.dir=en?'ltr':'rtl';
+  g.fillStyle='#000';g.textBaseline='alphabetic';
+  if(!en){g.textAlign='right';
   g.font=`bold 38px ${F}`;g.fillText('مدرسة شمس الوطن',1145,197,440);
   g.font=`bold 29px ${F}`;g.fillText(e.generic?'الاختبار: ...............................':e.title||'',1145,248,430);
-  g.font=`23px ${F}`;g.fillText(`المادة: ${e.subject||'..........'}   الفصل: \u200E${e.cls||'.......'}`,1145,295,430);
+  g.font=`23px ${F}`;g.fillText(`المادة: ${e.subject||'..........'}   الفصل: ‎${e.cls||'.......'}`,1145,295,430);
   g.fillText('الاسم: ..........................................',1145,352,430);
   g.fillText(`الدرجة: .......... من ${e.generic?'........':fmt(total(e))}`,1145,408,430);
   g.textAlign='center';g.font=`bold 21px ${F}`;g.fillText('رقم الطالب في الكشف',(NUMX(0)+NUMX(9))/2,212);
   g.font=`19px ${F}`;g.textAlign='left';g.fillText('عشرات',632,NUMY[0]+7);g.fillText('آحاد',632,NUMY[1]+7);
-  for(let r=0;r<2;r++)for(let d=0;d<10;d++)bub(g,NUMX(d),NUMY[r],String(d),F);
+  }else{g.textAlign='left';const X=95;
+  g.font=`bold 36px ${F}`;g.fillText('Shams Al-Watan School',X,197,440);
+  g.font=`bold 27px ${F}`;g.fillText(e.generic?'Exam: ................................':e.title||'',X,248,430);
+  g.font=`22px ${F}`;g.fillText(`Subject: ${e.subject||'..........'}   Class: ${e.cls||'.......'}`,X,295,430);
+  g.fillText('Name: ..........................................',X,352,430);
+  g.fillText(`Score: .......... / ${e.generic?'........':fmt(total(e))}`,X,408,430);
+  g.textAlign='center';g.font=`bold 21px ${F}`;g.fillText('Student No. (class list)',(NUMX(0,1)+NUMX(9,1))/2,212);
+  g.font=`19px ${F}`;g.textAlign='right';g.fillText('Tens',608,NUMY[0]+7);g.fillText('Units',608,NUMY[1]+7);}
+  for(let r=0;r<2;r++)for(let d=0;d<10;d++)bub(g,NUMX(d,en),NUMY[r],String(d),F);
   g.textAlign='center';g.fillStyle='#333';g.font=`18px ${F}`;
-  g.fillText(e.generic?'ظلّل الدائرة بالكامل • إجابة واحدة لكل سؤال • أسئلة الصح والخطأ: أ = صح ، ب = خطأ':'ظلّل الدائرة بالكامل بقلم غامق • إجابة واحدة لكل سؤال • لا تكتب قرب المربعات السوداء',620,480);
-  for(let i=0;i<e.n;i++){const {xr,y}=qPos(i);g.fillStyle='#000';g.textAlign='right';g.textBaseline='middle';g.font=`bold 23px ${F}`;g.fillText(String(i+1),xr,y+1);
-    lbl(e.q[i]).forEach((l,k)=>bub(g,optX(i,k),y,l,F));}
-  g.strokeStyle='#ccc';g.lineWidth=1;for(let c2=1;c2<3;c2++){const x=1150-c2*355+28;if(e.n>c2*ROWS){g.beginPath();g.moveTo(x,Y0-25);g.lineTo(x,Y0+ROWS*RH-25);g.stroke();}}
-  drawGuide(g,F);
-  g.fillStyle='#888';g.textAlign='center';g.textBaseline='alphabetic';g.font=`13px ${F}`;g.fillText('مصحّح شمس الوطن — Khadija Abdlhadi',620,1630);
+  g.fillText(en?(e.generic?'Shade the circle completely • One answer per question • True/False: A = True, B = False':'Shade the circle completely with a dark pen or pencil • One answer per question • Do not write near the black squares')
+    :e.generic?'ظلّل الدائرة بالكامل • إجابة واحدة لكل سؤال • أسئلة الصح والخطأ: أ = صح ، ب = خطأ':'ظلّل الدائرة بالكامل بقلم غامق • إجابة واحدة لكل سؤال • لا تكتب قرب المربعات السوداء',620,480,1080);
+  for(let i=0;i<e.n;i++){const {xr,y}=qPos(i);g.fillStyle='#000';g.textAlign=en?'left':'right';g.textBaseline='middle';g.font=`bold 23px ${F}`;g.fillText(String(i+1),en?SW-xr:xr,y+1);
+    lbl(e.q[i]).forEach((l,k)=>bub(g,optX(i,k,en),y,l,F));}
+  g.strokeStyle='#ccc';g.lineWidth=1;for(let c2=1;c2<3;c2++){let x=1150-c2*355+28;if(en)x=SW-x;if(e.n>c2*ROWS){g.beginPath();g.moveTo(x,Y0-25);g.lineTo(x,Y0+ROWS*RH-25);g.stroke();}}
+  drawGuide(g,F,en);
+  g.fillStyle='#888';g.textAlign='center';g.textBaseline='alphabetic';g.font=`13px ${F}`;g.fillText(isEn(e)?'Shams Al-Watan Grader — Khadija Abdlhadi':'مصحّح شمس الوطن — Khadija Abdlhadi',620,1630);
   return c;
 }
-function drawGuide(g,F){
+function drawGuide(g,F,en){
   g.save();g.strokeStyle='#666';g.lineWidth=1.5;g.setLineDash([6,4]);g.beginPath();if(g.roundRect)g.roundRect(70,1494,1100,118,14);else g.rect(70,1494,1100,118);g.stroke();g.setLineDash([]);
-  g.fillStyle='#000';g.textAlign='right';g.textBaseline='middle';g.font=`bold 21px ${F}`;g.fillText('طريقة التظليل',1150,1540);
-  g.font=`15px ${F}`;g.fillStyle='#444';g.fillText('بقلم رصاص أو أزرق/أسود غامق',1150,1572);
-  const Y=1538,ex=[['ok','✔ صحيح'],['tick','✘ علامة صح'],['x','✘ علامة ×'],['half','✘ تظليل ناقص'],['ring','✘ دائرة حولها'],['light','✘ تظليل خفيف']];
-  ex.forEach(([k,t],i)=>{const x=900-i*140;bub(g,x,Y,'أ',F);g.fillStyle='#111';g.strokeStyle='#111';g.lineCap='round';
+  g.fillStyle='#000';g.textAlign=en?'left':'right';g.textBaseline='middle';g.font=`bold 21px ${F}`;g.fillText(en?'How to shade':'طريقة التظليل',en?90:1150,1540);
+  g.font=`15px ${F}`;g.fillStyle='#444';g.fillText(en?'Dark pencil or blue/black pen':'بقلم رصاص أو أزرق/أسود غامق',en?90:1150,1572);
+  const Y=1538,ex=en?[['ok','✔ Correct'],['tick','✘ Tick'],['x','✘ Cross'],['half','✘ Half filled'],['ring','✘ Circled'],['light','✘ Too light']]
+    :[['ok','✔ صحيح'],['tick','✘ علامة صح'],['x','✘ علامة ×'],['half','✘ تظليل ناقص'],['ring','✘ دائرة حولها'],['light','✘ تظليل خفيف']];
+  ex.forEach(([k,t],i)=>{const x=en?SW-(900-i*140)+45:900-i*140;bub(g,x,Y,en?'A':'أ',F);g.fillStyle='#111';g.strokeStyle='#111';g.lineCap='round';
     if(k==='ok'){g.beginPath();g.arc(x,Y,15,0,7);g.fill();}
     if(k==='tick'){g.lineWidth=4;g.beginPath();g.moveTo(x-9,Y);g.lineTo(x-2,Y+8);g.lineTo(x+11,Y-10);g.stroke();}
     if(k==='x'){g.lineWidth=4;g.beginPath();g.moveTo(x-9,Y-9);g.lineTo(x+9,Y+9);g.moveTo(x+9,Y-9);g.lineTo(x-9,Y+9);g.stroke();}
@@ -359,7 +375,8 @@ function sheetV(e){
 function mountSheet(){const b=$('#sheetBox');if(b)b.appendChild(drawSheet(cur()));}
 function printSheet(){const u=drawSheet(cur(),2).toDataURL('image/png');$('#printArea').innerHTML=`<img class="pimg" src="${u}">`;setTimeout(()=>window.print(),250);}
 const GEN={generic:1,title:'',subject:'',cls:'',n:60,q:Array.from({length:60},()=>({t:'m',a:null,mk:1}))};
-function printGeneric(){const u=drawSheet(GEN,2).toDataURL('image/png');$('#printArea').innerHTML=`<img class="pimg" src="${u}">`;setTimeout(()=>window.print(),250);}
+const GEN_EN={generic:1,lang:'en',title:'',subject:'',cls:'',n:60,q:Array.from({length:60},()=>({t:'m',a:null,mk:1,en:1}))};
+function printGeneric(en){const u=drawSheet(en?GEN_EN:GEN,2).toDataURL('image/png');$('#printArea').innerHTML=`<img class="pimg" src="${u}">`;setTimeout(()=>window.print(),250);}
 function dlSheet(){const a=document.createElement('a');a.href=drawSheet(cur()).toDataURL('image/png');a.download=`ورقة اجابة - ${cur().title}.png`;document.body.appendChild(a);a.click();a.remove();}
 
 /* ============ قراءة الصورة (OMR) ============ */
@@ -418,8 +435,8 @@ function scanSheet(G,e){
   let best=null;for(let k=0;k<4;k++){const H=homog(MC,MC.map((_,j)=>P[(j+k)%4]));if(!H)continue;const s=orient(G,H);if(!best||s>best.s)best={s,H};}
   if(!best||best.s<.25)throw new Error('الصورة مش واضحة، أو هذه مش ورقة إجابة المصحّح.');
   const H=best.H;
-  const ans=e.q.map((q,i)=>decide(lbl(q).map((_,k)=>bScore(G,H,optX(i,k),qPos(i).y))));
-  const row=r=>decide([...Array(10)].map((_,d)=>bScore(G,H,NUMX(d),NUMY[r])));
+  const en=isEn(e);const ans=e.q.map((q,i)=>decide(lbl(q).map((_,k)=>bScore(G,H,optX(i,k,en),qPos(i).y))));
+  const row=r=>decide([...Array(10)].map((_,d)=>bScore(G,H,NUMX(d,en),NUMY[r])));
   const tn=row(0),un=row(1);let num=null;if(un!=null&&un>=0&&(tn==null||tn>=0))num=(tn||0)*10+un;if(num===0)num=null;
   return{ans,num,pv:warp(G,H)};
 }
@@ -473,7 +490,7 @@ function saveR(){
 }
 function mountReview(){
   const it=queue[0],c=$('#pvC');if(!it||!it.pv||!c)return;const e=cur();c.width=it.pv.width;c.height=it.pv.height;const g=c.getContext('2d');g.drawImage(it.pv,0,0);
-  e.q.forEach((q,i)=>{const a=it.ans[i],y=qPos(i).y/2;lbl(q).forEach((_,k)=>{const x=optX(i,k)/2;
+  e.q.forEach((q,i)=>{const a=it.ans[i],y=qPos(i).y/2;lbl(q).forEach((_,k)=>{const x=optX(i,k,isEn(e))/2;
     if(a===k||(a===-1)){g.beginPath();g.arc(x,y,12,0,7);g.lineWidth=3;g.strokeStyle=a===-1?'#f3b33d':(k===q.a?'#1e9e5a':'#d23a3a');g.stroke();}
     else if(k===q.a){g.beginPath();g.arc(x,y,12,0,7);g.lineWidth=2;g.setLineDash([3,3]);g.strokeStyle='#1e9e5a';g.stroke();g.setLineDash([]);}});});
 }
