@@ -89,6 +89,7 @@ tr.cl{cursor:pointer}
 <header class="top"><div class="brand">☀️ مصحّح شمس الوطن</div><div class="sub">تصحيح أوراق الاختيار من متعدد والصح والخطأ بالتصوير أو المسح الضوئي</div><div id="who"></div></header>
 <main id="app"></main>
 <input type="file" id="camIn" accept="image/*" capture="environment" hidden>
+<input type="file" id="keyIn" accept="image/*" hidden>
 <input type="file" id="galIn" accept="image/*" multiple hidden>
 <input type="file" id="xlIn" accept=".xlsx,.csv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" hidden>
 <div id="toast"></div>
@@ -140,7 +141,7 @@ const snd={click:()=>tone(660,.06,'triangle',.08),ok:()=>{tone(784,.12);tone(104
 /* ============ التنقّل ============ */
 function go(v){view=v;snd.click();render();window.scrollTo(0,0);}
 function openEx(id){curId=id;view='exam';const e=cur();tab=keyReady(e)?'scan':'key';queue=[];snd.click();render();window.scrollTo(0,0);}
-function setTab(t){tab=t;snd.click();render();}
+function setTab(t){if(t!=='key')keyScan=null;tab=t;snd.click();render();}
 function keyReady(e){return e.q.every(q=>q.a!=null);}
 
 function render(){
@@ -154,6 +155,7 @@ function render(){
   else if(view==='rosters')a.innerHTML=rostersV();
   else if(view==='exam'){if(!cur()){view='home';return render();}a.innerHTML=examV();}
   if(view==='exam'&&tab==='sheet')mountSheet();
+  if(view==='exam'&&tab==='key')mountKeyPv();
   if(view==='exam'&&tab==='scan')mountReview();
 }
 
@@ -188,15 +190,42 @@ function newV(){
   <div><label class="f">درجة كل سؤال</label><input id="nM" type="number" inputmode="decimal" value="1" min="0" step="0.5"></div></div>
   <label class="f">لغة ورقة الإجابة</label><select id="nL"><option value="ar">عربي (أ ب ج د)</option><option value="en">English (A B C D)</option></select>
   <label class="f">نوع الأسئلة</label><select id="nY"><option value="m">اختيار من متعدد (أ ب ج د)</option><option value="tf">صح وخطأ</option><option value="mix">مختلط (أحدّده لكل سؤال)</option></select>
-  <div class="bar" style="margin-top:14px"><button class="btn pri big" onclick="createEx()">التالي: مفتاح الإجابة ←</button></div></div>`;
+  <div class="bar" style="margin-top:14px"><button class="btn pri big" onclick="createEx()">التالي: مفتاح الإجابة ←</button></div>
+  <div class="bar"><button class="btn grn big" onclick="createEx(1)">📷 عندي الامتحان جاهز — صوّري ورقة الإجابة النموذجية</button></div>
+  <div class="note">💡 لو الامتحان جاهز عندك: ظلّلي الإجابات الصحيحة على ورقة تظليل وصوّريها، والمصحّح ياخذ منها المفتاح وعدد الأسئلة وحده.</div></div>`;
 }
-function createEx(){
+function createEx(fromPhoto){
   const t=$('#nT').value.trim()||'اختبار',n=Math.max(1,Math.min(60,parseInt($('#nN').value)||20)),mk=parseFloat($('#nM').value);
   const y=$('#nY').value;
   const e={id:uid(),title:t,subject:$('#nS').value.trim(),cls:$('#nC').value.trim(),n,created:Date.now(),results:[],
     q:Array.from({length:n},()=>({t:y==='tf'?'tf':'m',a:null,mk:isNaN(mk)?1:mk}))};
-  setLang(e,$('#nL').value);DB.exams.push(e);save();curId=e.id;view='exam';tab='key';queue=[];snd.ok();render();window.scrollTo(0,0);
+  if(fromPhoto){e.n=60;e.q=Array.from({length:60},()=>({t:'m',a:null,mk:isNaN(mk)?1:mk}));e.fromPhoto=1;}
+  setLang(e,$('#nL').value);DB.exams.push(e);save();curId=e.id;view='exam';tab='key';queue=[];keyScan=null;snd.ok();render();window.scrollTo(0,0);
+  if(fromPhoto)$('#keyIn').click();
 }
+/* --- المفتاح من صورة الورقة النموذجية --- */
+let keyScan=null;
+$('#keyIn').onchange=async ev=>{const f=ev.target.files[0];ev.target.value='';if(!f)return;const e=cur();if(!e)return;
+  $('#busy').textContent='⏳ جاري قراءة الورقة النموذجية...';$('#busy').classList.add('on');await new Promise(r=>setTimeout(r,50));
+  try{const G=await loadGray(f);
+    const probe={lang:e.lang,n:60,q:Array.from({length:60},()=>({t:'m',en:isEn(e)?1:undefined}))};
+    const r=scanSheet(G,probe);let last=-1;r.ans.forEach((a,i)=>{if(a!=null)last=i;});
+    if(last<0)throw new Error('ما لقيتش أي إجابة مظلّلة في الورقة النموذجية.');
+    const fresh=e.fromPhoto&&!e.results.length;
+    let n=fresh?last+1:Math.max(e.n,last+1);if(n!==e.n)setN(n);
+    const bad=[];e.q.forEach((q,i)=>{const a=r.ans[i];if(a==null||a===-1){q.a=null;bad.push(i+1);return;}if(q.t==='tf'&&a>1)q.t='m';q.a=a;});
+    delete e.fromPhoto;save();keyScan={pv:r.pv,bad,multi:r.ans.slice(0,n).map((a,i)=>a===-1?i+1:0).filter(Boolean)};snd.ok();
+    toast(bad.length?`قريت ${n-bad.length} من ${n} — كمّلي الباقي بيدك`:`تم أخذ المفتاح: ${n} سؤال ✓`);}
+  catch(err){snd.err();keyScan={err:err.message};}
+  finally{$('#busy').classList.remove('on');$('#busy').textContent='⏳ جاري قراءة الأوراق...';}
+  render();window.scrollTo(0,0);};
+function keyScanV(e){if(!keyScan)return '';if(keyScan.err)return `<div class="err">⚠️ ${esc(keyScan.err)}<div class="bar" style="margin-top:8px"><button class="btn pri" onclick="$('#keyIn').click()">📷 أعد التصوير</button><button class="btn" onclick="keyScan=null;render()">إغلاق</button></div></div>`;
+  return `<div class="card"><div class="eh"><b style="flex:1">📷 المفتاح من الورقة النموذجية</b><button class="back" onclick="keyScan=null;render()">✕</button></div>
+  <div class="rev"><canvas id="kpvC"></canvas><div>
+  ${keyScan.bad.length?`<div class="warn">⚠️ أسئلة ما انقراتش (فاضية أو فيها أكثر من تظليل): ${keyScan.bad.join('، ')} — حدّديها بيدك تحت.</div>`:'<div class="sent">✓ كل الأسئلة انقرت. راجعي المفتاح تحت مع الصورة.</div>'}
+  <div class="note">• عدد الأسئلة يتحدّد من آخر سؤال مظلّل — تقدري تعدّليه من فوق.<br>• أسئلة الصح والخطأ في الورقة العامة: أ = صح، ب = خطأ. لو تبي يطلع ص/خ اضغطي زر النوع جنب السؤال وعاودي حدّدي الإجابة.</div></div></div></div>`;}
+function mountKeyPv(){const c=$('#kpvC');if(!c||!keyScan||!keyScan.pv)return;const e=cur();c.width=keyScan.pv.width;c.height=keyScan.pv.height;const g=c.getContext('2d');g.drawImage(keyScan.pv,0,0);
+  e.q.forEach((q,i)=>{if(q.a==null){g.beginPath();g.arc(optX(i,0,isEn(e))/2+40,qPos(i).y/2,8,0,7);g.fillStyle='#f3b33d';g.fill();return;}g.beginPath();g.arc(optX(i,q.a,isEn(e))/2,qPos(i).y/2,12,0,7);g.lineWidth=3;g.strokeStyle='#1e9e5a';g.stroke();});}
 
 /* ============ الفصول ============ */
 function rostersV(){
@@ -280,7 +309,7 @@ function examV(){
 /* --- المفتاح --- */
 function keyV(e){
   const done=e.q.filter(q=>q.a!=null).length;
-  return `<div class="card"><div class="row2"><div><label class="f">العنوان</label><input value="${esc(e.title)}" onchange="upd('title',this.value)"></div>
+  return keyScanV(e)+`<div class="bar"><button class="btn grn big" onclick="$('#keyIn').click()">📷 خذي المفتاح من صورة الورقة النموذجية</button></div><div class="card"><div class="row2"><div><label class="f">العنوان</label><input value="${esc(e.title)}" onchange="upd('title',this.value)"></div>
   <div><label class="f">المادة</label><input value="${esc(e.subject)}" onchange="upd('subject',this.value)"></div></div>
   <div class="row2"><div><label class="f">الفصل</label><input value="${esc(e.cls)}" list="clsL2" onchange="upd('cls',this.value)"><datalist id="clsL2">${Object.keys(DB.rosters).map(c=>`<option value="${esc(c)}">`).join('')}</datalist></div>
   <div><label class="f">عدد الأسئلة</label><input type="number" inputmode="numeric" min="1" max="60" value="${e.n}" onchange="setN(this.value)"></div></div>
